@@ -16,12 +16,11 @@
 #include <thread>
 #include <vector>
 
-#include "platforms_generated.h"
 #include "sysutil_config.h"
 #include "sysutil_platform.h"
 #include "sysutil_protocol.h"
 #include "sysutil_status.h"
-#include "sysutil_zero3w_display.h"
+#include "sysutil_drm_display.h"
 
 namespace sysutil {
 namespace {
@@ -79,7 +78,8 @@ std::string video_argument(const SysutilConfig& config) {
       config.display_connector.value_or(kDefaultConnector);
   if (!valid_mode(width, height, refresh) || !valid_connector(connector)) return "";
   return "video=" + connector + ":" + std::to_string(width) + "x" +
-         std::to_string(height) + "@" + std::to_string(refresh) + "D";
+         std::to_string(height) + "@" + std::to_string(refresh) +
+         (config.display_force_hotplug.value_or(true) ? "D" : "");
 }
 
 std::vector<std::string> split_lines(const std::string& content) {
@@ -150,10 +150,18 @@ bool update_cmdline(const std::string& path, const std::string& wanted,
   std::vector<std::string> tokens;
   std::string token;
   static const std::regex hdmi_mode("^video=HDMI-A-[0-9]+:.*$");
+  const auto connector = wanted.substr(0, wanted.find(':') + 1);
+  std::string connector_options;
   while (input >> token) {
-    if (!std::regex_match(token, hdmi_mode)) tokens.push_back(token);
+    if (wanted.empty() ? std::regex_match(token, hdmi_mode) :
+                         token.rfind(connector, 0) == 0) {
+      const auto options = token.find(',');
+      if (options != std::string::npos) connector_options = token.substr(options);
+    } else {
+      tokens.push_back(token);
+    }
   }
-  if (!wanted.empty()) tokens.push_back(wanted);
+  if (!wanted.empty()) tokens.push_back(wanted + connector_options);
   std::ostringstream output;
   for (std::size_t i = 0; i < tokens.size(); ++i) {
     if (i) output << ' ';
@@ -198,11 +206,27 @@ bool apply_display_config(bool& changed) {
   // Older images/configs do not contain this setting. In that case leave all
   // existing boot and Glide configuration untouched.
   if (!config.display_force_mode.has_value()) return true;
-  if (platform_info().platform_type == X_PLATFORM_TYPE_ROCKCHIP_RK3566_RADXA_ZERO3W) {
+  if (uses_nxp_display_settings(platform_info().platform_type)) {
     if (config.run_mode.value_or("ground") != "ground") return true;
-    if (!apply_zero3w_display(config, "/", changed)) {
+    if (!apply_nxp_display(config, "/", changed)) {
       set_status("display_setup", "Display setup failed",
-                 "Unable to update the Zero 3W boot or Weston display configuration.", 2);
+                 "Unable to configure the NXP Weston HDMI output.", 2);
+      return false;
+    }
+    return true;
+  }
+  if (uses_rockchip_display_settings(platform_info().platform_type)) {
+    if (config.run_mode.value_or("ground") != "ground") return true;
+    if (!apply_rockchip_display(config, "/", changed)) {
+      set_status("display_setup", "Display setup failed",
+                 "Unable to update the Rockchip boot or display configuration.", 2);
+      return false;
+    }
+    if (std::filesystem::exists(kGlideConfigPath) &&
+        !std::filesystem::exists("/etc/qopenhd-rockchip/native-video-enabled") &&
+        !update_glide(config, changed)) {
+      set_status("display_setup", "Display setup failed",
+                 "Unable to update the OpenHD Glide display configuration.", 2);
       return false;
     }
     if (changed)
@@ -217,6 +241,7 @@ bool apply_display_config(bool& changed) {
   if (!update_extlinux(wanted, changed) ||
       !update_cmdline("/boot/firmware/cmdline.txt", wanted, changed) ||
       !update_cmdline("/boot/cmdline.txt", wanted, changed) ||
+      !apply_pi_1080p100_weston(config, "/", changed) ||
       !update_glide(config, changed)) {
     set_status("display_setup", "Display setup failed",
                "Unable to update the boot or Glide display configuration.", 2);
@@ -252,7 +277,11 @@ std::string build_display_response() {
   if (load_sysutil_config(config) == ConfigLoadResult::Error)
     return "{\"type\":\"sysutil.display.response\",\"ok\":false}\n";
   std::ostringstream out;
-  const bool supported=std::filesystem::exists(kExtlinuxPath) ||
+  const bool nxp = uses_nxp_display_settings(platform_info().platform_type);
+  const bool supported = nxp ? std::filesystem::exists("/etc/qopenhd-nxp/weston.ini") :
+      std::filesystem::exists(kExtlinuxPath) ||
+      (uses_rockchip_display_settings(platform_info().platform_type) &&
+       std::filesystem::exists("/boot/extlinux/extlinux.txt")) ||
       std::filesystem::exists("/boot/firmware/cmdline.txt") ||
       std::filesystem::exists("/boot/cmdline.txt") || std::filesystem::exists(kGlideConfigPath);
   out << "{\"type\":\"sysutil.display.response\",\"ok\":true"
@@ -273,13 +302,21 @@ std::string handle_display_update(const std::string& line) {
   const int refresh = extract_int_field(line, "refresh_hz").value_or(0);
   const std::string connector =
       extract_string_field(line, "connector").value_or(kDefaultConnector);
-  if (enabled && (!valid_mode(width, height, refresh) || !valid_connector(connector))) {
+  const auto platform = platform_info().platform_type;
+  const bool rockchip = uses_rockchip_display_settings(platform);
+  const bool nxp = uses_nxp_display_settings(platform);
+  if (enabled && (!valid_mode(width, height, refresh) || !valid_connector(connector) ||
+                  (rockchip && connector != "HDMI-A-1" && connector != "HDMI-A-2") ||
+                  (nxp && connector != "HDMI-A-1"))) {
     return "{\"type\":\"sysutil.display.update.response\",\"ok\":false,\"message\":\"invalid display mode\"}\n";
   }
 
   SysutilConfig config;
   if (load_sysutil_config(config) == ConfigLoadResult::Error)
     return "{\"type\":\"sysutil.display.update.response\",\"ok\":false}\n";
+  if (enabled && nxp && config.display_force_hotplug.value_or(false) &&
+      !nxp_forced_modeline(width, height, refresh))
+    return "{\"type\":\"sysutil.display.update.response\",\"ok\":false,\"message\":\"no forced HDMI timing for this mode\"}\n";
   config.display_force_mode = enabled;
   if (enabled) {
     config.display_width = width;

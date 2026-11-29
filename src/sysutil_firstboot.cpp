@@ -36,6 +36,7 @@
 #include "sysutil_part.h"
 #include "sysutil_platform.h"
 #include "sysutil_protocol.h"
+#include "sysutil_drm_display.h"
 #include "sysutil_status.h"
 
 namespace sysutil {
@@ -135,7 +136,7 @@ FirstBootResult run_firstboot_tasks() {
       (load_result == ConfigLoadResult::NotFound) ||
       !config.firstboot.has_value() || *config.firstboot;
   if (!should_run) {
-    if (platform_info().platform_type == X_PLATFORM_TYPE_ROCKCHIP_RK3566_RADXA_ZERO3W &&
+    if (uses_rockchip_display_settings(platform_info().platform_type) &&
         apply_display_config_if_needed()) {
       set_status("reboot", "Reboot initiated",
                  "Rebooting after applying HDMI settings.");
@@ -160,7 +161,7 @@ FirstBootResult run_firstboot_tasks() {
   if (apply_camera_config_if_needed()) {
     needs_reboot = true;
   }
-  if (apply_display_config_if_needed()) {
+  if (!uses_nxp_display_settings(info.platform_type) && apply_display_config_if_needed()) {
     needs_reboot = true;
   }
 

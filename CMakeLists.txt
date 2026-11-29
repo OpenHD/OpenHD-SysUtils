@@ -67,7 +67,7 @@ add_executable(openhd_sys_utils
     src/openhd_sys_utils.cpp
     src/sysutil_debug.cpp
     src/sysutil_display.cpp
-    src/sysutil_zero3w_display.cpp
+    src/sysutil_drm_display.cpp
     src/sysutil_firstboot.cpp
     src/sysutil_config.cpp
     src/sysutil_camera.cpp
@@ -132,9 +132,10 @@ install(TARGETS openhd_usb_power_recover RUNTIME DESTINATION /usr/local/sbin)
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(test_zero3w_display tests/test_zero3w_display.cpp src/sysutil_zero3w_display.cpp)
-    target_include_directories(test_zero3w_display PRIVATE inc)
-    add_test(NAME zero3w_display COMMAND test_zero3w_display)
+    add_executable(test_drm_display tests/test_drm_display.cpp src/sysutil_drm_display.cpp)
+    add_dependencies(test_drm_display generate_platforms)
+    target_include_directories(test_drm_display PRIVATE inc ${CMAKE_CURRENT_BINARY_DIR})
+    add_test(NAME drm_display COMMAND test_drm_display)
     add_executable(test_startup_hold tests/test_startup_hold.cpp)
     target_include_directories(test_startup_hold PRIVATE inc)
     add_test(NAME startup_hold COMMAND test_startup_hold)
@@ -170,7 +171,7 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
     target_link_libraries(openhd_usb_power_recover PRIVATE stdc++fs)
     if(BUILD_TESTING)
         target_link_libraries(test_startup_hold PRIVATE stdc++fs)
-        target_link_libraries(test_zero3w_display PRIVATE stdc++fs)
+        target_link_libraries(test_drm_display PRIVATE stdc++fs)
         target_link_libraries(test_led_controller PRIVATE stdc++fs)
         target_link_libraries(test_devourer_usb_ownership PRIVATE stdc++fs)
         target_link_libraries(test_usb_power PRIVATE stdc++fs)

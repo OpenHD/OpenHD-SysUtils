@@ -22,6 +22,7 @@
 #include "sysutil_firstboot.h"
 #include "sysutil_debug.h"
 #include "sysutil_display.h"
+#include "sysutil_drm_display.h"
 #include "sysutil_hostname.h"
 #include "sysutil_led.h"
 #include "sysutil_lte.h"
@@ -445,6 +446,9 @@ int main(int argc, char* argv[]) {
         std::cerr << "Could not persist boot settings; retrying on the next start." << std::endl;
         return 1;
     }
+    // NXP Weston reads the updated output settings when its service starts.
+    if (sysutil::uses_nxp_display_settings(sysutil::platform_info().platform_type))
+        (void)sysutil::apply_display_config_if_needed();
     const auto first_boot = sysutil::run_firstboot_tasks();
     if (first_boot == sysutil::FirstBootResult::Rebooting) return 0;
     if (first_boot == sysutil::FirstBootResult::Failed) {
