@@ -51,6 +51,7 @@ struct CameraProfile {
 };
 
 constexpr int kZero3wImx415 = 114;
+constexpr int kRock3Imx477 = 115;
 
 const std::vector<CameraProfile> kProfiles = {
     {20, "fkms", nullptr, false, nullptr},
@@ -92,10 +93,11 @@ const std::vector<CameraProfile> kProfiles = {
     {99, nullptr, nullptr, false, "tc358743-4-lane"},
     {100, nullptr, nullptr, false, "rk628-hdmi-in"},
     {kZero3wImx415, nullptr, nullptr, false, "imx415"},
+    {kRock3Imx477, nullptr, nullptr, false, "imx477"},
 };
 
 bool is_rock3_overlay_camera(int id) {
-  return (id >= 90 && id <= 100) || id == kZero3wImx415;
+  return (id >= 90 && id <= 100) || id == kZero3wImx415 || id == kRock3Imx477;
 }
 
 std::optional<CameraProfile> find_profile(int id) {
@@ -345,11 +347,21 @@ bool apply_rock3_camera(int platform, int camera) {
     if (((rock3ab || rock3c) && camera == 99) ||
         ((rock3ab || cm3) && camera == 100) ||
         (camera == kZero3wImx415 &&
+         platform != X_PLATFORM_TYPE_ROCKCHIP_RK3566_RADXA_ZERO3W) ||
+        (camera == kRock3Imx477 && !rock3ab && !cm3 &&
          platform != X_PLATFORM_TYPE_ROCKCHIP_RK3566_RADXA_ZERO3W)) {
       std::cerr << "Camera profile " << camera << " is unavailable on this board\n";
       return false;
     }
     overlay = prefix + profile->rock_ident + ".dtbo";
+    if (cm3 && camera == kRock3Imx477) {
+      std::ifstream model_file("/proc/device-tree/model");
+      std::string model;
+      std::getline(model_file, model, '\0');
+      if (model == "Radxa CM3 IO Board") {
+        overlay = "radxa-cm3-io-imx477.dtbo";
+      }
+    }
     if (rock3ab && camera == 91) overlay = "rock-3ab-rpi-camera-v1p3-ov5647.dtbo";
     if (rock3ab && camera == 92) overlay = "rock-3ab-rpi-camera-v2-imx219.dtbo";
     if (rock3c && camera == 91) overlay = "rock-3c-rpi-camera-v1p3.dtbo";
@@ -378,7 +390,8 @@ bool apply_rock3_camera(int platform, int camera) {
   }
 
   std::vector<fs::path> active{managed, boot / "radxa-zero3-hdmi-in.dtbo",
-                               boot / "radxa-zero3-tc358743.dtbo"};
+                               boot / "radxa-zero3-tc358743.dtbo",
+                               boot / "radxa-cm3-io-imx477.dtbo"};
   if (!overlay.empty()) active.push_back(boot / overlay);
   for (const auto& entry : kProfiles) {
     if (is_rock3_overlay_camera(entry.id) && entry.rock_ident) {
