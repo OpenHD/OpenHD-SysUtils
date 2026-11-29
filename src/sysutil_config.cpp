@@ -109,6 +109,7 @@ static ConfigLoadResult read_config_from_disk(SysutilConfig& config) {
       extract_int_field(content, "ip_camera_bitrate_mbits");
   config.run_mode = extract_string_field(content, "run_mode");
   config.display_force_mode = extract_bool_field(content, "display_force_mode");
+  config.display_force_hotplug = extract_bool_field(content, "display_force_hotplug");
   config.display_width = extract_int_field(content, "display_width");
   config.display_height = extract_int_field(content, "display_height");
   config.display_refresh_hz = extract_int_field(content, "display_refresh_hz");
@@ -251,6 +252,7 @@ bool write_sysutil_config(const SysutilConfig& config) {
   write_int("ip_camera_bitrate_mbits", config.ip_camera_bitrate_mbits);
   write_string("run_mode", config.run_mode);
   write_bool("display_force_mode", config.display_force_mode);
+  write_bool("display_force_hotplug", config.display_force_hotplug);
   write_int("display_width", config.display_width);
   write_int("display_height", config.display_height);
   write_int("display_refresh_hz", config.display_refresh_hz);

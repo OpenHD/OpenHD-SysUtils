@@ -16,9 +16,12 @@
 #include <thread>
 #include <vector>
 
+#include "platforms_generated.h"
 #include "sysutil_config.h"
+#include "sysutil_platform.h"
 #include "sysutil_protocol.h"
 #include "sysutil_status.h"
+#include "sysutil_zero3w_display.h"
 
 namespace sysutil {
 namespace {
@@ -195,6 +198,19 @@ bool apply_display_config(bool& changed) {
   // Older images/configs do not contain this setting. In that case leave all
   // existing boot and Glide configuration untouched.
   if (!config.display_force_mode.has_value()) return true;
+  if (platform_info().platform_type == X_PLATFORM_TYPE_ROCKCHIP_RK3566_RADXA_ZERO3W) {
+    if (config.run_mode.value_or("ground") != "ground") return true;
+    if (!apply_zero3w_display(config, "/", changed)) {
+      set_status("display_setup", "Display setup failed",
+                 "Unable to update the Zero 3W boot or Weston display configuration.", 2);
+      return false;
+    }
+    if (changed)
+      set_status("display_setup", "Display settings applied",
+                 config.display_force_mode.value_or(false) ? "Manual HDMI mode configured."
+                                                          : "Automatic HDMI mode restored.");
+    return true;
+  }
   const std::string wanted = video_argument(config);
   if (config.display_force_mode.value_or(false) && wanted.empty()) return false;
 

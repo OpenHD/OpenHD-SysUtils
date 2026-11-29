@@ -334,6 +334,10 @@ bool sync_settings_from_files() {
         config.display_force_mode = *value;
         changed = true;
       }
+      if (auto value = extract_bool_field(content, "display_force_hotplug"); value) {
+        config.display_force_hotplug = *value;
+        changed = true;
+      }
       if (auto value = extract_int_field(content, "display_width"); value) {
         config.display_width = *value;
         changed = true;

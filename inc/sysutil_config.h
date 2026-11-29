@@ -58,6 +58,7 @@ struct SysutilConfig {
   // Optional forced ground-station display mode. When disabled, EDID/automatic
   // mode selection remains in use.
   std::optional<bool> display_force_mode;
+  std::optional<bool> display_force_hotplug;
   std::optional<int> display_width;
   std::optional<int> display_height;
   std::optional<int> display_refresh_hz;

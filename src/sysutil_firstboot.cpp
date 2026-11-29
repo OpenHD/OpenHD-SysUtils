@@ -135,6 +135,13 @@ FirstBootResult run_firstboot_tasks() {
       (load_result == ConfigLoadResult::NotFound) ||
       !config.firstboot.has_value() || *config.firstboot;
   if (!should_run) {
+    if (platform_info().platform_type == X_PLATFORM_TYPE_ROCKCHIP_RK3566_RADXA_ZERO3W &&
+        apply_display_config_if_needed()) {
+      set_status("reboot", "Reboot initiated",
+                 "Rebooting after applying HDMI settings.");
+      if (std::system("reboot") == 0) return FirstBootResult::Rebooting;
+      std::cerr << "Could not reboot after applying HDMI settings\n";
+    }
     return FirstBootResult::Ready;
   }
 
