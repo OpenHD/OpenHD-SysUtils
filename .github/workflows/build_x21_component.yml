@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - snapshots
       - dev-release
     paths:
       - CMakeLists.txt
@@ -22,6 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  OPENHD_SNAPSHOT_NUMBER: ${{ (github.ref_name == 'snapshots' || github.ref_name == 'dev-release') && github.run_number || '' }}
   X21_INPUT_BASE_URL: https://dl.cloudsmith.io/public/openhd/dev-release/raw/files
 
 jobs:

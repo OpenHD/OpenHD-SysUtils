@@ -5,11 +5,13 @@ on:
   push:
     branches:
       - "main"
+      - "snapshots"
       - "dev-release"
-      - "release"
+      - "master"
       - "openhd-3.0"
 
 env:
+  OPENHD_SNAPSHOT_NUMBER: ${{ (github.ref_name == 'snapshots' || github.ref_name == 'dev-release') && github.run_number || '' }}
   BUILD_TYPE: Release
 
 jobs:

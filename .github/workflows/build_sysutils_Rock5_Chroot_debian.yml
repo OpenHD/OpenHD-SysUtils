@@ -5,9 +5,13 @@ on:
   push:
     branches:
       - "main"
+      - "snapshots"
       - "dev-release"
-      - "release"
+      - "master"
       - "openhd-3.0"
+
+env:
+  OPENHD_SNAPSHOT_NUMBER: ${{ (github.ref_name == 'snapshots' || github.ref_name == 'dev-release') && github.run_number || '' }}
 
 jobs:
   build:
@@ -42,7 +46,7 @@ jobs:
           cmake -S . -B build/package -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
             -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
             -DCMAKE_CXX_COMPILER="$compiler" -DCPACK_DEBIAN_PACKAGE_ARCHITECTURE=arm64
-          # Keep Debian version ordering above the timestamped packages already published.
+          # Use a timestamp for builds outside the versioned development branches.
           export OPENHD_BUILD_NUMBER="$(date -u +%Y%m%d%H%M%S)"
           cmake --build build/package --parallel 4
           (cd build/package && cpack -G DEB)
@@ -62,7 +66,7 @@ jobs:
             *.deb
 
       - name: Push
-        if: github.ref_name == 'release' || github.ref_name == 'dev-release' || github.ref_name == 'main'
+        if: github.ref_name == 'master' || github.ref_name == 'snapshots' || github.ref_name == 'dev-release' || github.ref_name == 'main'
         uses: cloudsmith-io/action@master
         with:
           api-key: ${{ secrets.CLOUDSMITH_API_KEY }}
