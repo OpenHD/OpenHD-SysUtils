@@ -283,6 +283,50 @@ bool root_is_raw_flash() {
   return false;
 }
 
+std::vector<StorageEntry> mounted_sd_recording_inventory(bool probe_capacity) {
+  // Minimal NAND images may have no lsblk. Report the active mount from the
+  // kernel and leave preparation of other media to ImageWriter.
+  std::ifstream mounts("/proc/mounts");
+  std::string source, target, filesystem, rest;
+  while (mounts >> source >> target >> filesystem) {
+    std::getline(mounts, rest);
+    if (target != kVideoMountPoint || !is_block_device(source)) continue;
+
+    const auto device = canonical_device(source);
+    std::error_code ec;
+    const auto node = std::filesystem::canonical(
+        std::filesystem::path("/sys/class/block") /
+        std::filesystem::path(device).filename(), ec);
+    if (ec || !std::filesystem::is_regular_file(node / "partition", ec)) continue;
+    const auto disk = "/dev/" + node.parent_path().filename().string();
+    const auto identity = sd_card_identity(disk);
+    if (identity.empty()) continue;
+
+    struct stat mounted {}, block {};
+    struct statvfs capacity {};
+    if (::stat(target.c_str(), &mounted) != 0 ||
+        ::stat(device.c_str(), &block) != 0 || mounted.st_dev != block.st_rdev ||
+        ::statvfs(target.c_str(), &capacity) != 0) continue;
+
+    StorageEntry entry;
+    entry.id = 1;
+    entry.device = device;
+    entry.kind = "partition";
+    entry.parent_device = disk;
+    entry.filesystem = filesystem;
+    entry.mountpoint = target;
+    entry.size_bytes = static_cast<std::uint64_t>(capacity.f_blocks) * capacity.f_frsize;
+    if (probe_capacity)
+      entry.free_bytes = static_cast<std::uint64_t>(capacity.f_bavail) * capacity.f_frsize;
+    entry.card_identity = identity;
+    entry.mounted_at_video = true;
+    // Selecting this destination is an existing no-op while it stays mounted.
+    entry.can_mount = true;
+    return {entry};
+  }
+  return {};
+}
+
 std::set<std::string> root_devices(const std::vector<BlockRow>& rows) {
   std::set<std::string> roots;
   for (const auto& row : rows) {
@@ -811,6 +855,8 @@ bool uses_recording_sd_policy() {
 
 std::vector<StorageEntry> list_storage_inventory(bool probe_capacity) {
   const auto rows = read_block_rows();
+  if (rows.empty() && uses_recording_sd_policy() && root_is_raw_flash())
+    return mounted_sd_recording_inventory(probe_capacity);
   const auto roots = root_devices(rows);
   std::set<std::string> excluded_disks;
   for (const auto& row : rows) {
